@@ -1,22 +1,49 @@
 ---
 name: papercuts
-description: Log small, non-blocking repository and agent-workflow friction to .agents/PAPERCUTS.md, or review, deduplicate, and resolve existing entries. Use proactively when a tool call has to be retried, setup or documentation is confusing, a command is flaky, a cache is stale, an error is misleading, or a non-obvious gotcha wastes time. Also use when the user asks to review, fix, or clean up papercuts.
+description: "Log genuine, recurring repository friction to .agents/PAPERCUTS.md — confusing setup, a flaky repo command or script, a misleading in-repo error, stale generated files, or a non-obvious gotcha that will cost the next contributor time. Also use to review, deduplicate, and resolve existing entries. Gate hard before logging: only friction the repository itself can fix counts. Never log the agent's own sandbox/permission errors, shell-scripting mistakes, transient flakiness, or third-party tool quirks the repo can't change."
+metadata:
+  internal: true
 ---
 
 # Papercuts
 
-Capture small friction in the moment without derailing the current task. Aggregated entries show where the repository needs sanding down.
+Capture small friction in the moment without derailing the current task.
+Aggregated entries show where the repository needs sanding down — so the bar is
+that a _different_ contributor would hit the same thing, and the _repository_
+can do something about it.
 
-## Decide whether it is a papercut
+## The two-question test
 
-A papercut is small, non-blocking friction in the repository, tooling, documentation, or agent workflow that is easy to push through but likely to waste time again.
+Log it only if **both** are true:
 
-Do not log:
+1. **Reproducible for anyone.** A different person, on a fresh checkout, working
+   in this repo would hit the same friction. It is not specific to your sandbox,
+   shell config, machine, network, or a one-time hiccup.
+2. **Fixable in the repo.** A change to the repo's code, config, scripts, or
+   docs would prevent or reduce it.
 
-- A product or code correctness bug that should be fixed now or tracked as real work.
-- What the agent accomplished; that belongs in the task summary.
+If either answer is "no," push through it and move on — do not log it.
+
+## Do NOT log
+
+- **Your environment's failures.** Sandbox `EPERM` / `listen` / IPC-socket
+  errors, blocked network or `fetch failed`, permission denials, missing system
+  tools. That is the runner, not the repo.
+- **Your own shell mistakes.** Reserved or special variable names (`status`,
+  `path`), unquoted globs, a broken login-shell hook. Fix the command — there is
+  nothing in the repo to sand down.
+- **Transient flakiness.** A command that succeeded on retry with no repo-side
+  cause (a network blip, a hung push, a slow mirror).
+- **Local state you corrupted.** A partial `node_modules` after branch-switching,
+  a stale dev-server port, a dirty cache. Re-run the install or cleanup.
+- **Third-party or beta-tool limitations the repo can't change** — unless the
+  fix is a repo-side workaround worth writing down (then log _that_ workaround).
+- Product or code correctness bugs (fix now or track as real work), and what you
+  accomplished (that belongs in the task summary).
 - Secrets, credentials, personal data, raw customer payloads, or sensitive paths.
-- A one-off typo with no plausible recurrence.
+
+When something fails, first ask "is this the repo, or is this me/my environment?"
+Only the former is a papercut.
 
 ## Log proactively
 
@@ -24,24 +51,31 @@ Do not log:
 2. Append one unchecked item under `## Open` using this format:
 
    ```markdown
-   - [ ] `YYYY-MM-DDTHH:MM:SSZ` — `agent` — While <doing X>, <friction happened>. <Workaround, likely cause, or smallest useful improvement>.
+   - [ ] `YYYY-MM-DDTHH:MM:SSZ` — `agent` — <friction, and the smallest useful fix or workaround>.
    ```
 
-3. Keep it to one or two sentences: what you were doing, what got in the way, and optionally the likely fix.
-4. Continue the original task. Do not opportunistically expand a papercut into unrelated work.
+3. Keep it to one or two sentences: what got in the way, and the likely repo-side
+   fix. Lead with the friction, not with what you were doing.
+4. Continue the original task. Do not expand a papercut into unrelated work.
 
-Use UTC timestamps. Use a short agent label such as `codex`, `claude`, or `human` and include a PR or task identifier only when it helps future triage.
+Use UTC timestamps and a short agent label (`codex`, `claude`, `human`). Add a
+PR or task identifier only when it helps future triage.
 
 ## Review or resolve
 
-Only mine a whole session or perform a broad papercut review when the user explicitly asks. Proactive behavior is limited to logging friction as it occurs.
+Only mine a whole session or do a broad review when the user explicitly asks.
 
 When asked to review the file:
 
-1. Deduplicate and group related entries.
-2. Verify each open papercut still exists.
-3. Fix the smallest safe, high-leverage entries first.
-4. Move fixed items to `## Resolved`, check them, and append the resolving date or commit.
-5. Route real bugs to normal issue/fix work. Route recurring review-policy gaps through `maintain-greptile-rules` instead of turning them into papercuts.
+1. Re-run the two-question test on every open entry; delete any that fail it
+   (environment/shell/flake noise that slipped in).
+2. Deduplicate and group related entries.
+3. Verify each surviving papercut still reproduces.
+4. Fix the smallest safe, high-leverage entries first.
+5. Move fixed items to `## Resolved`, check them, and append the resolving date
+   or commit. Route real bugs to normal issue/fix work; route recurring
+   review-policy gaps through `maintain-greptile-rules`.
 
-Preserve useful history; do not delete resolved entries merely to make the file shorter.
+Preserve useful history for genuinely-resolved papercuts; do not delete them
+merely to make the file shorter. (Noise that never belonged — see step 1 — is
+different: remove it.)

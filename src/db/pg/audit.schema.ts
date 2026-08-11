@@ -44,6 +44,13 @@ export const audits = pgTable(
     lighthouseCompleted: integer("lighthouse_completed").notNull().default(0),
     lighthouseFailed: integer("lighthouse_failed").notNull().default(0),
     currentPhase: text("current_phase").default("discovery"),
+    // Failure diagnostics; null unless status = "failed". errorCode is a
+    // closed vocabulary (see classifyAuditError) so failures are aggregable;
+    // errorDetail is the raw message, truncated. failedPhase records which
+    // currentPhase the audit was in when it died.
+    errorCode: text("error_code"),
+    errorDetail: text("error_detail"),
+    failedPhase: text("failed_phase"),
     startedAt: timestampColumn("started_at").notNull().default(isoNow),
     completedAt: timestampColumn("completed_at"),
   },
@@ -115,29 +122,8 @@ export const auditPages = pgTable(
   (table) => [index("audit_pages_audit_url_idx").on(table.auditId, table.url)],
 );
 
-// One row per unique (source page, target URL) link edge. Currently only
-// internal edges are stored (see AuditRepository); isInternal stays so
-// external-link checks can start writing rows without a migration.
-export const auditLinks = pgTable(
-  "audit_links",
-  {
-    id: text("id").primaryKey(),
-    auditId: text("audit_id")
-      .notNull()
-      .references(() => audits.id, { onDelete: "cascade" }),
-    sourcePageId: text("source_page_id")
-      .notNull()
-      .references(() => auditPages.id, { onDelete: "cascade" }),
-    sourceUrl: text("source_url").notNull(),
-    targetUrl: text("target_url").notNull(),
-    anchor: text("anchor"),
-    isInternal: boolean("is_internal").notNull().default(true),
-    isNofollow: boolean("is_nofollow").notNull().default(false),
-  },
-  (table) => [
-    index("audit_links_audit_target_idx").on(table.auditId, table.targetUrl),
-  ],
-);
+// Link edges live in the per-audit AuditScratchpad Durable Object for the
+// duration of the crawl; they are never persisted to the app DB.
 
 // One row per (issue type, affected page)
 export const auditIssues = pgTable(
@@ -160,6 +146,7 @@ export const auditIssues = pgTable(
   },
   (table) => [
     index("audit_issues_audit_type_idx").on(table.auditId, table.issueType),
+    index("audit_issues_page_id_idx").on(table.pageId),
   ],
 );
 
@@ -187,5 +174,8 @@ export const auditLighthouseResults = pgTable(
     r2Key: text("r2_key"),
     payloadSizeBytes: integer("payload_size_bytes"),
   },
-  (table) => [index("audit_lighthouse_results_audit_id_idx").on(table.auditId)],
+  (table) => [
+    index("audit_lighthouse_results_audit_id_idx").on(table.auditId),
+    index("audit_lighthouse_results_page_id_idx").on(table.pageId),
+  ],
 );

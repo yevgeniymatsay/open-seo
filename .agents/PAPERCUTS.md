@@ -1,21 +1,36 @@
 # Papercuts
 
-Small, non-blocking friction encountered while working in this repository. Log it in the moment; review and fix entries in a separate, user-requested cleanup pass.
+Small, non-blocking friction in the repository itself — the kind that will
+waste the next contributor's time too. Log it in the moment; review and fix
+entries in a separate, user-requested cleanup pass.
 
-This is not a completed-work log or a bug tracker. Never include secrets, credentials, personal data, or raw customer payloads.
+This is not a completed-work log, a bug tracker, or a place for the agent's own
+sandbox/shell/network hiccups. Never include secrets, credentials, personal
+data, or sensitive paths.
 
 ## Open
 
-- [ ] `2026-07-12T21:38:25Z` — `codex` — While validating a Cloudflare self-hosted deployment, the Workers control plane intermittently returned HTML `521`/`522`/`523` responses to tail, dashboard, and trigger-deploy API requests. The Worker upload still completed, but Wrangler exited non-zero after the trigger step. Surface partial deployment success more clearly and document retry guidance for transient control-plane failures.
-- [ ] `2026-07-12T21:26:16Z` — `codex` — While following the in-app Codex MCP setup command, the Homebrew `codex` launcher failed because its packaged platform binary was missing (`ENOENT`), while the Codex desktop-bundled CLI worked. Document the desktop CLI fallback or repair the global launcher so `codex mcp add` works as shown.
-- [ ] `2026-07-12T21:17:29Z` — `codex` — While deploying to a new Cloudflare account, Wrangler uploaded the build and then failed with API code `10063` because no `workers.dev` subdomain existed; opening Workers & Pages once creates it. Add this first-account prerequisite before the deploy command to avoid a late failure after migrations, build, and asset upload.
-- [ ] `2026-07-12T21:08:12Z` — `codex` — While following the manual Cloudflare self-hosting guide on a new account, R2 bucket creation failed with API code `10042` because R2 must first be enabled in the dashboard. Add this prerequisite before the resource-creation commands so first-time deployers do not hit an avoidable stop.
-- [ ] `2026-07-12T21:00:22Z` — `codex` — While retrying first-time dependency installation, the older global pnpm launcher could not auto-switch to the repository-pinned pnpm `10.30.1` because its managed binary was missing and Corepack was unavailable. Document a no-global-change fallback such as running the pinned pnpm version through `npx`.
-- [ ] `2026-07-12T21:00:02Z` — `codex` — While installing dependencies from a clean fork of `main`, `pnpm install --frozen-lockfile` failed because the committed overrides configuration does not match the lockfile. Regenerate and commit the lockfile, or document that first-time setup currently requires `pnpm install --no-frozen-lockfile`.
-- [ ] `2026-07-10T21:09:27Z` — `codex` — While building the TanStack/Cloudflare badseo app, Wrangler reported an EPERM writing its debug log under the user preferences directory even though the build succeeded. Set `WRANGLER_LOG_PATH` to a writable temporary path in sandboxed build commands or make the logging failure non-fatal and quiet.
-- [ ] `2026-07-10T17:53:20Z` — `codex` — While validating `.greptile/`, both `pnpm exec prettier --check` and the existing `pnpm format:check` attempted to reconcile `node_modules` and aborted because no TTY was available. Calling `node_modules/.bin/prettier` performed the non-installing check successfully; the agent/CI path needs a stable way to run package scripts without an interactive modules purge.
-- [ ] `2026-07-10T18:12:35Z` — `codex` — While validating referenced files in zsh, using `path` as a loop variable overwrote zsh's special `path` array and made commands such as `git`, `jq`, and `sed` appear missing later in the same shell. Use a neutral name such as `file_path` in shell loops.
+- [ ] `2026-08-05T20:59:09Z` — `codex` — The documented `pnpm seed:rank-tracking` command fails before opening local D1 because `scripts/seed-rank-tracking.ts` imports the provider-aware `src/db/schema` barrel and plain `tsx` cannot load the resulting `cloudflare:workers` URL. Keep the seed script on dialect-local schema imports or run it through a Workers-compatible execution path. (Workaround: seed via raw SQL with `wrangler d1 execute DB --local`.)
+- [ ] `2026-08-01T16:28:36Z` — `claude` — web's pinned wrangler 4.71.0 fails `kv namespace create` with a bare "Authentication error [code: 10000]" even though the OAuth token has workers_kv write scope; wrangler@4.118.0 succeeds with identical auth. Fix: bump wrangler in web/package.json.
+- [ ] `2026-07-20T20:08:28Z` — `claude` — In a fresh git worktree, `oxlint --type-aware` crashes with `Cannot find module '@oxlint/binding-darwin-arm64'` — the platform-specific optional dep is missing from the worktree's node_modules while tsc/prettier work fine, and plain `pnpm install` reports up-to-date without restoring it; `pnpm install --force` (~22s) fixes it. Worth making the worktree-setup hook (or a documented step) run the forced install so lint doesn't die on fresh worktrees.
+- [ ] `2026-07-19T04:06:52Z` — `codex` — `pnpm --dir web build` fails with `vite: command not found` when `web/node_modules` is absent, despite the root toolchain being installed. Document or enforce the package-local install required before validating the `web/` subpackage.
+- [ ] `2026-07-19T02:55:56Z` — `claude` — Adding a docs folder under `web/content/docs` whose `meta.json` lists an `[Overview](...)` link renders a duplicated, double-highlighted sidebar entry, because the folder-index strip in `web/src/lib/source.ts` (`transformPageTree.folder`) is a per-folder-name allowlist. Derive it from the meta convention (or strip the index for all folders) so new sections don't need a hidden source.ts edit.
+- [ ] `2026-07-14T01:28:30Z` — `claude` — Regenerating the lockfile (adding or moving a dep) makes `pnpm install` re-run the `minimumReleaseAge` gate on transitive peers already pinned at that exact version (`mysql2`, `sql-escaper`, `@aws-sdk/credential-providers`), failing the install even though nothing about them changed. `pnpm install --config.minimumReleaseAge=0` — then confirm the lockfile diff stays version-neutral — unblocks it; worth documenting that regen step so the gate doesn't re-block already-pinned versions.
+- [ ] `2026-07-10T21:28:46Z` — `codex` — `pnpm --dir badseo run typecheck` works through the root toolchain but `pnpm --dir badseo run build` can't find Vite because `badseo/node_modules` is absent. Document or enforce the package-local install before validating the `badseo/` subpackage.
+- [ ] `2026-07-10T21:32:10Z` — `codex` — Formatting the `badseo/` workspace with `pnpm exec prettier` fails because Prettier is only available from the repository root. Document the root-only formatter command or expose a workspace-local formatting script.
 
 ## Resolved
 
 Move fixed entries here, mark them checked, and append the resolving date or commit.
+
+## badseo harness vs `wrangler dev`: sitemap emits badseo.dev locs locally
+
+`badseo/scripts/run-audit.ts` against a local `wrangler dev --port 8787` fails 4
+sitemap-dependent checks (orphan page, 500, 403, duplicate-content) with
+NOT CRAWLED: wrangler dev adopts the `badseo.dev` custom-domain route as the
+host the worker sees, so `/sitemap.xml` emits `http://badseo.dev/...` locs that
+the crawler's same-origin filter drops. Run it as
+`wrangler dev --port 8787 --local-upstream "localhost:8787"` (after
+`vite build`). Also: `pnpm --filter badseo audit` fails with
+"Unknown option: 'recursive'" from the repo root — badseo is its own pnpm
+workspace, not a root workspace member; use `npx tsx badseo/scripts/run-audit.ts`.

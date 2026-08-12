@@ -9,13 +9,14 @@ import {
   pagesToDepth,
   estimateRankCheckCredits,
 } from "@/shared/rank-tracking";
+import { getLanguageCode } from "@/client/features/keywords/locations";
 import {
-  DEFAULT_LOCATION_CODE,
-  getLanguageCode,
-  getLanguageOptions,
-} from "@/client/features/keywords/locations";
-import { getIsoCountryCode } from "@/shared/keyword-locations";
+  SERP_LANGUAGE_OPTIONS,
+  getIsoCountryCode,
+} from "@/shared/keyword-locations";
 import { LocationSelect } from "@/client/components/LocationSelect";
+import type { ProjectMarket } from "@/client/features/projects/types";
+import { useProjectMarket } from "@/client/features/projects/useProjectMarket";
 import { SearchTargetingField } from "./SearchTargetingField";
 import { KeywordSuggestionStep } from "./KeywordSuggestionStep";
 import { useSaveConfigMutations } from "./useSaveConfigMutations";
@@ -35,6 +36,45 @@ export function RankTrackingConfigModal({
   onSaved,
   onConfigCreated,
 }: Props) {
+  const projectMarket = useProjectMarket(projectId);
+
+  if (!existingConfig && !projectMarket) {
+    return (
+      <Modal
+        maxWidth="max-w-lg"
+        onClose={onClose}
+        labelledBy="rank-config-modal-title"
+      >
+        <h2 id="rank-config-modal-title" className="sr-only">
+          Add Domain
+        </h2>
+        <div className="flex min-h-40 items-center justify-center">
+          <Loader2 className="size-5 animate-spin text-base-content/50" />
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <RankTrackingConfigModalContent
+      projectId={projectId}
+      existingConfig={existingConfig}
+      initialMarket={existingConfig ?? projectMarket!}
+      onClose={onClose}
+      onSaved={onSaved}
+      onConfigCreated={onConfigCreated}
+    />
+  );
+}
+
+function RankTrackingConfigModalContent({
+  projectId,
+  existingConfig,
+  initialMarket,
+  onClose,
+  onSaved,
+  onConfigCreated,
+}: Props & { initialMarket: ProjectMarket }) {
   const isEdit = !!existingConfig;
   const [step, setStep] = useState<"config" | "keywords">("config");
   const [domain, setDomain] = useState(existingConfig?.domain ?? "");
@@ -42,15 +82,10 @@ export function RankTrackingConfigModal({
     existingConfig?.devices ?? "mobile",
   );
   const [locationCode, setLocationCode] = useState(
-    existingConfig?.locationCode ?? DEFAULT_LOCATION_CODE,
+    existingConfig?.locationCode ?? initialMarket.locationCode,
   );
   const [languageCode, setLanguageCode] = useState(
-    existingConfig?.languageCode ??
-      getLanguageCode(existingConfig?.locationCode ?? DEFAULT_LOCATION_CODE),
-  );
-  const languageOptions = useMemo(
-    () => getLanguageOptions(locationCode),
-    [locationCode],
+    existingConfig?.languageCode ?? initialMarket.languageCode,
   );
   const [serpDepth, setSerpDepth] = useState(existingConfig?.serpDepth ?? 40);
   const [schedule, setSchedule] = useState<
@@ -137,7 +172,6 @@ export function RankTrackingConfigModal({
           projectId={projectId}
           domain={domain}
           locationCode={locationCode}
-          languageCode={languageCode}
           onDone={(id) => onSaved(id)}
           onClose={closeKeywordStep}
         />
@@ -206,14 +240,17 @@ export function RankTrackingConfigModal({
             className="select select-bordered w-full"
             value={languageCode}
             onChange={(e) => setLanguageCode(e.target.value)}
-            disabled={languageOptions.length <= 1}
           >
-            {languageOptions.map((language) => (
+            {SERP_LANGUAGE_OPTIONS.map((language) => (
               <option key={language.code} value={language.code}>
                 {language.label}
               </option>
             ))}
           </select>
+          <div className="mt-1.5 text-xs text-base-content/50">
+            Defaults to the country's language. Any language can be tracked in
+            any country — pick the one your customers search in.
+          </div>
         </div>
 
         <div className="form-control">

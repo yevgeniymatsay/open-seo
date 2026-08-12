@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Jose from "jose";
 
 const mocks = vi.hoisted(() => ({
   env: {
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("cloudflare:workers", () => ({ env: mocks.env }));
 vi.mock("jose", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("jose")>()),
+  ...(await importOriginal<typeof Jose>()),
   createRemoteJWKSet: vi.fn(() => vi.fn()),
   jwtVerify: mocks.jwtVerify,
 }));

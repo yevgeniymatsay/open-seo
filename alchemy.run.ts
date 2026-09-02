@@ -293,6 +293,10 @@ const dataEnv = {
   // Alchemy reconciles worker vars on every deploy, so the telemetry opt-out
   // must live in the env file — a dashboard-set var would be wiped.
   OPENSEO_TELEMETRY_DISABLED: optionalVar("OPENSEO_TELEMETRY_DISABLED"),
+  // Alchemy reconciles the full Worker environment. Keep Rezora's headless
+  // Access delegation in the stack so a future deploy cannot wipe it.
+  SERVICE_TOKEN_CLIENT_IDS: optionalVar("SERVICE_TOKEN_CLIENT_IDS"),
+  SERVICE_TOKEN_DELEGATE_EMAIL: optionalVar("SERVICE_TOKEN_DELEGATE_EMAIL"),
 };
 
 export default Alchemy.Stack(

@@ -178,14 +178,16 @@ function handleFetch(
   return appFetch(request);
 }
 
-// Export Workflow classes as named exports. SiteAuditWorkflow and the
-// AuditScratchpad DO live in the open-seo-audit aux worker
-// (src/audit-worker.ts); this worker reaches them via cross-script bindings.
+// Rezora retains the pre-v0.1.7 monolithic Worker layout for this deployment.
+// It preserves the existing worker-scoped DataForSEO secret while still
+// running the v0.1.7 application and MCP code.
+export { SiteAuditWorkflow } from "./server/workflows/SiteAuditWorkflow";
 export { RankCheckWorkflow } from "./server/workflows/RankCheckWorkflow";
 // Durable Object class for the onboarding strategy chat (Agents SDK).
 export { OnboardingChatAgent } from "./server/features/onboarding/OnboardingChatAgent";
 // Durable Object class for the SAM in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
+export { AuditScratchpad } from "./server/features/audit/AuditScratchpad";
 
 // Daily OAuth KV garbage collection; must match a trigger in wrangler.jsonc.
 const MCP_OAUTH_PURGE_CRON = "17 3 * * *";

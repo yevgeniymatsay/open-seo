@@ -4,6 +4,7 @@ import {
   ensureDelegatedOrganizationForUser,
   ensureSharedWorkspaceOrganization,
 } from "@/server/auth/delegated-organization";
+import { AppError } from "@/server/lib/errors";
 import { eq } from "drizzle-orm";
 import type { EnsuredUserContext } from "./types";
 
@@ -96,6 +97,26 @@ export async function resolveSharedWorkspaceContext(
     // full control of the shared workspace.
     role: "owner",
   };
+}
+
+/**
+ * Resolve an Access service token through an existing human identity. Service
+ * tokens never provision users: a typo in the configured delegate must fail
+ * closed instead of silently creating an empty workspace.
+ */
+export async function resolveServiceTokenSharedWorkspaceContext(
+  delegateEmail: string,
+): Promise<EnsuredUserContext> {
+  const delegate = await db.query.user.findFirst({
+    columns: { id: true, email: true },
+    where: eq(user.email, delegateEmail),
+  });
+
+  if (!delegate) {
+    throw new AppError("UNAUTHENTICATED");
+  }
+
+  return resolveSharedWorkspaceContext(delegate.id, delegate.email);
 }
 
 export async function resolveLocalNoAuthContext(): Promise<EnsuredUserContext> {

@@ -5,7 +5,7 @@
   // Must live at the repo root: wrangler resolves .env.local / .dev.vars
   // relative to this file's directory, so a nested config would never see
   // local secrets.
-  "name": "open-seo-audit",
+  "name": "open-seo-rezora-audit",
   "main": "src/audit-worker.ts",
   // Only cross-script bindings from the app worker reach this worker.
   "workers_dev": false,
@@ -22,7 +22,7 @@
   // binds to it cross-script via script_name (see wrangler.jsonc).
   "workflows": [
     {
-      "name": "site-audit-workflow",
+      "name": "open-seo-rezora-site-audit",
       "binding": "SITE_AUDIT_WORKFLOW",
       "class_name": "SiteAuditWorkflow",
     },
@@ -53,14 +53,14 @@
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "4abd52f3f2c549ac83cc2cb4ceec8620",
+      "id": "d57b05de9e02419aa601ff5acce692c5",
     },
   ],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "open-seo",
-      "database_id": "37bee90a-e1aa-404f-b01e-b0d1d479bda1",
+      "database_name": "open-seo-rezora",
+      "database_id": "f7155828-bd63-4176-8418-30dde4fd5e03",
       "migrations_dir": "drizzle",
     },
   ],
@@ -76,7 +76,7 @@
   // ],
   "r2_buckets": [
     {
-      "bucket_name": "open-seo",
+      "bucket_name": "open-seo-rezora",
       "binding": "R2",
     },
   ],

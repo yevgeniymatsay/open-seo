@@ -1,6 +1,7 @@
 import { getAuth } from "@/lib/auth";
 import type { OnboardingChatAgent } from "@/server/features/onboarding/OnboardingChatAgent";
 import type { SamChatAgent } from "@/server/features/sam/SamChatAgent";
+import { getAuditScratchpad } from "@/server/features/audit/AuditScratchpad";
 import { captureServerError } from "@/server/lib/posthog";
 import {
   DUB_REFERRED_ORG_KV_PREFIX,
@@ -206,9 +207,7 @@ async function eraseStorage(env: Env, payload: GdprStorageErasurePayload) {
       .destroyForErasure();
   }
   for (const auditId of payload.auditIds) {
-    // The scratchpad DO lives in the open-seo-audit worker; destroy is the
-    // same full wipe destroyForErasure performs.
-    await env.AUDIT_ENGINE.destroyScratchpad(auditId);
+    await getAuditScratchpad(auditId).destroy();
     await env.KV.delete(`audit-progress:${auditId}`);
   }
   // The autumn:customer-ensured KV markers are deliberately left alone: they

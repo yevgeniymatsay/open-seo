@@ -28,6 +28,10 @@ declare namespace Cloudflare {
     BYPASS_EMAIL_VERIFICATION?: string;
     TEAM_DOMAIN?: string;
     POLICY_AUD?: string;
+    // Headless CI clients authenticate at Cloudflare Access with a service
+    // token, then act as one existing delegate in the shared workspace.
+    SERVICE_TOKEN_CLIENT_IDS?: string;
+    SERVICE_TOKEN_DELEGATE_EMAIL?: string;
     POSTHOG_PUBLIC_KEY?: string;
     POSTHOG_HOST?: string;
     BETTER_AUTH_SECRET?: string;

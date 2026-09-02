@@ -1,8 +1,6 @@
 import { z } from "zod";
-import {
-  createDataforseoClient,
-  SERP_ANALYSIS_DEPTH,
-} from "@/server/lib/dataforseo";
+import { createDataforseoClient } from "@/server/lib/dataforseo";
+import { asAppError } from "@/server/lib/errors";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -21,8 +19,14 @@ type SerpItem = {
   title: string | null;
   url: string | null;
   domain: string | null;
-  description: string | null;
 };
+
+const DEFAULT_SERP_DEPTH = 10;
+const UPSTREAM_RETRY_DELAYS_MS = [5_000, 20_000] as const;
+
+async function wait(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 const SERP_ITEM_COLUMNS: McpTableColumn<SerpItem>[] = [
   { header: "rank", value: (item) => item.rank },
@@ -54,7 +58,7 @@ const inputSchema = {
     .multipleOf(10)
     .optional()
     .describe(
-      "How many SERP rows to crawl per keyword — a multiple of 10 from 10 to 100, default 20. Google has no offset, so a deeper crawl re-fetches the top too: each additional 10 adds ~2.5 credits per keyword. Only raise it when you need ranks past the top 20.",
+      "How many organic SERP rows to return per keyword — a multiple of 10 from 10 to 100, default 10. SERP features are retained separately from the organic-row limit. Google has no offset, so each additional 10 adds ~2.5 credits per keyword.",
     ),
 } as const;
 
@@ -65,7 +69,7 @@ export const getSerpResultsTool = {
   config: {
     title: "Get Google SERP results",
     description:
-      "Fetch live Google organic search results for 1-10 keywords. Use this to inspect who ranks for a query, verify competitors, compare SERPs across keywords, or gather source URLs before content planning. Returns the top `depth` result rows per keyword (default 20). Charges credits per keyword: ~5 each at the default depth 20, and each additional 10 of depth adds ~2.5. Does not save results to OpenSEO. Per-keyword errors don't fail the batch.",
+      "Fetch live Google organic search results for 1-10 keywords. Queries run sequentially to avoid upstream burst failures. Returns the top `depth` organic rows per keyword (default 10) plus SERP features, with no result descriptions. Retries only failures classified as upstream unavailable, at most twice. Does not save results to OpenSEO. Per-keyword errors don't fail the batch.",
     inputSchema,
     outputSchema: {
       results: z.array(
@@ -82,7 +86,6 @@ export const getSerpResultsTool = {
                     title: z.string().nullable(),
                     url: z.string().nullable(),
                     domain: z.string().nullable(),
-                    description: z.string().nullable(),
                   })
                   .passthrough(),
               ),
@@ -107,34 +110,64 @@ export const getSerpResultsTool = {
   },
   handler: withMcpProjectAuth(async (args: Args, context) => {
     const client = createDataforseoClient(context.billing);
-    const depth = args.depth ?? SERP_ANALYSIS_DEPTH;
-    const results = await Promise.all(
-      args.queries.map(async (q) => {
+    const depth = args.depth ?? DEFAULT_SERP_DEPTH;
+    const results: Array<
+      | { keyword: string; ok: true; items: SerpItem[] }
+      | { keyword: string; ok: false; error: string }
+    > = [];
+
+    for (const q of args.queries) {
+      let attempt = 0;
+      for (;;) {
         try {
           const items = await client.serp.live({
             keyword: q.keyword,
             ...resolveMarket(q, context.project),
             depth,
           });
-          // Trim noise — return only essentials per item.
-          const trimmed = items.slice(0, depth).map((item) => ({
-            type: item.type,
-            rank: item.rank_absolute ?? item.rank_group ?? null,
-            title: item.title ?? null,
-            url: item.url ?? null,
-            domain: item.domain ?? null,
-            description: item.description ?? null,
-          }));
-          return { keyword: q.keyword, ok: true as const, items: trimmed };
+          // Keep the paid crawl compact for MCP consumers: top organic rows
+          // plus non-organic SERP features, with descriptions omitted.
+          let organicCount = 0;
+          const trimmed = items
+            .filter((item) => {
+              if (item.type !== "organic") return true;
+              organicCount += 1;
+              return organicCount <= depth;
+            })
+            .map((item) => ({
+              type: item.type,
+              rank: item.rank_absolute ?? item.rank_group ?? null,
+              title: item.title ?? null,
+              url: item.url ?? null,
+              domain: item.domain ?? null,
+            }));
+          results.push({ keyword: q.keyword, ok: true, items: trimmed });
+          break;
         } catch (error) {
-          return {
+          const appError = asAppError(error);
+          if (
+            appError?.code === "UPSTREAM_UNAVAILABLE" &&
+            attempt < UPSTREAM_RETRY_DELAYS_MS.length
+          ) {
+            const delay = UPSTREAM_RETRY_DELAYS_MS[attempt];
+            attempt += 1;
+            console.warn("mcp.serp.retry-upstream-unavailable", {
+              keyword: q.keyword,
+              attempt,
+              delayMs: delay,
+            });
+            await wait(delay);
+            continue;
+          }
+          results.push({
             keyword: q.keyword,
-            ok: false as const,
+            ok: false,
             error: error instanceof Error ? error.message : String(error),
-          };
+          });
+          break;
         }
-      }),
-    );
+      }
+    }
 
     const okCount = results.filter((r) => r.ok).length;
     const text =

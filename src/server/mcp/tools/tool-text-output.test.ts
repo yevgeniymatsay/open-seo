@@ -17,6 +17,7 @@ import { researchKeywordsTool } from "./research-keywords";
 import { makeToolContext, textContent } from "./tool-test-support";
 import { makeGa4ReportResult } from "@/server/features/ga4/services/ga4-test-fixtures";
 import type * as backlinksTargetModule from "@/server/lib/dataforseoBacklinksTarget";
+import { AppError } from "@/server/lib/errors";
 
 // Verifies that each tool renders its actual row data into the text content
 // block (not just a count), across the tools whose data comes from OpenSEO
@@ -432,6 +433,85 @@ describe("MCP tool text output (service-backed tools)", () => {
     expect(live).toHaveBeenCalledWith(expect.objectContaining({ depth: 30 }));
     // Rows are trimmed to the depth that was crawled, not the fixed top 20.
     expect(textContent(result)).toContain('"seo tools" (30 results)');
+  });
+
+  it("get_serp_results runs a batch sequentially", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const observedKeywords: string[] = [];
+    const live = vi.fn(async ({ keyword }: { keyword: string }) => {
+      observedKeywords.push(keyword);
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      active -= 1;
+      return [
+        {
+          type: "organic",
+          rank_absolute: 1,
+          title: keyword,
+          url: `https://example.com/${keyword}`,
+          domain: "example.com",
+          description: "omitted",
+        },
+      ];
+    });
+    mocks.createDataforseoClient.mockReturnValue({ serp: { live } });
+
+    await getSerpResultsTool.handler(
+      {
+        projectId: "project_1",
+        queries: [{ keyword: "first" }, { keyword: "second" }],
+      },
+      toolContext,
+    );
+
+    expect(maxActive).toBe(1);
+    expect(observedKeywords).toEqual(["first", "second"]);
+    expect(live).toHaveBeenCalledWith(expect.objectContaining({ depth: 10 }));
+  });
+
+  it("get_serp_results retries only upstream-unavailable failures", async () => {
+    vi.useFakeTimers();
+    const live = vi
+      .fn()
+      .mockRejectedValueOnce(new AppError("UPSTREAM_UNAVAILABLE"))
+      .mockRejectedValueOnce(new AppError("UPSTREAM_UNAVAILABLE"))
+      .mockResolvedValue([
+        {
+          type: "organic",
+          rank_absolute: 1,
+          title: "Recovered",
+          url: "https://example.com/recovered",
+          domain: "example.com",
+        },
+      ]);
+    mocks.createDataforseoClient.mockReturnValue({ serp: { live } });
+
+    const pending = getSerpResultsTool.handler(
+      { projectId: "project_1", queries: [{ keyword: "flaky" }] },
+      toolContext,
+    );
+    await vi.runAllTimersAsync();
+
+    await expect(pending).resolves.toBeDefined();
+    expect(live).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it("get_serp_results does not retry non-upstream errors", async () => {
+    const live = vi
+      .fn()
+      .mockRejectedValue(new AppError("DATAFORSEO_AUTH_FAILED"));
+    mocks.createDataforseoClient.mockReturnValue({ serp: { live } });
+
+    const result = await getSerpResultsTool.handler(
+      { projectId: "project_1", queries: [{ keyword: "auth" }] },
+      toolContext,
+    );
+
+    expect(live).toHaveBeenCalledTimes(1);
+    expect(textContent(result)).toContain("FAILED");
   });
 
   it("get_google_analytics_organic_landing_pages renders report rows in the text table", async () => {

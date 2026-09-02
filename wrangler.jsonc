@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "open-seo",
+  "name": "open-seo-rezora",
   "main": "src/server.ts",
   "compatibility_date": "2025-09-02",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -20,19 +20,13 @@
     "mode": "smart",
   },
   "workflows": [
-    // The site-audit engine lives in the open-seo-audit aux worker
-    // (wrangler.audit.jsonc) — its memory spikes (multi-MB Lighthouse
-    // payloads, in-flight HTML) OOMed this worker's near-limit baseline
-    // heap. This is a cross-script binding for starting audits and reading
-    // instance status.
     {
-      "name": "site-audit-workflow",
+      "name": "open-seo-rezora-site-audit",
       "binding": "SITE_AUDIT_WORKFLOW",
       "class_name": "SiteAuditWorkflow",
-      "script_name": "open-seo-audit",
     },
     {
-      "name": "rank-check-workflow",
+      "name": "open-seo-rezora-rank-check",
       "binding": "RANK_CHECK_WORKFLOW",
       "class_name": "RankCheckWorkflow",
     },
@@ -54,19 +48,12 @@
         "name": "SAM_CHAT",
         "class_name": "SamChatAgent",
       },
+      {
+        "name": "AUDIT_SCRATCHPAD",
+        "class_name": "AuditScratchpad",
+      },
     ],
   },
-  // The site-audit engine lives in the open-seo-audit aux worker
-  // (wrangler.audit.jsonc), including the scratchpad DO — the DO cannot be
-  // bound cross-script here (the Cloudflare API rejects deleting the class
-  // below while any binding still references its name). Cancel + GDPR
-  // erasure go through this service binding's AuditEngine entrypoint.
-  "services": [
-    {
-      "binding": "AUDIT_ENGINE",
-      "service": "open-seo-audit",
-    },
-  ],
   "migrations": [
     {
       "tag": "v1",
@@ -79,16 +66,6 @@
     {
       "tag": "v3",
       "new_sqlite_classes": ["AuditScratchpad"],
-    },
-    // AuditScratchpad moved to the open-seo-audit worker (no binding may
-    // still reference the class name in the same upload — see the services
-    // comment above). Deleting it here is safe: scratchpad state is
-    // disposable by design (destroyed at finalize, 7-day cleanup alarm) —
-    // in-flight audits at the cutover fail once and the stale-audit
-    // reconciler reaps them.
-    {
-      "tag": "v4",
-      "deleted_classes": ["AuditScratchpad"],
     },
   ],
   "triggers": {
@@ -108,18 +85,18 @@
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "4abd52f3f2c549ac83cc2cb4ceec8620",
+      "id": "d57b05de9e02419aa601ff5acce692c5",
     },
     {
       "binding": "OAUTH_KV",
-      "id": "bd1759494309474a9b423b029967b0db",
+      "id": "59074ea6a73a43b4a8d2bde35b0597bf",
     },
   ],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "open-seo",
-      "database_id": "37bee90a-e1aa-404f-b01e-b0d1d479bda1",
+      "database_name": "open-seo-rezora",
+      "database_id": "f7155828-bd63-4176-8418-30dde4fd5e03",
       "migrations_dir": "drizzle",
     },
   ],
@@ -141,7 +118,7 @@
   // ],
   "r2_buckets": [
     {
-      "bucket_name": "open-seo",
+      "bucket_name": "open-seo-rezora",
       "binding": "R2",
     },
   ],

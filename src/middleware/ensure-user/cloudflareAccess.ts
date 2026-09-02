@@ -3,7 +3,10 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { AppError } from "@/server/lib/errors";
 import { validateTeamDomain } from "@/shared/selfhost-checks";
 import { classifyAccessVerificationError } from "./accessTokenErrors";
-import { resolveSharedWorkspaceContext } from "./delegated";
+import {
+  resolveServiceTokenSharedWorkspaceContext,
+  resolveSharedWorkspaceContext,
+} from "./delegated";
 import type { EnsuredUserContext } from "./types";
 
 const jwksByTeamDomain = new Map<
@@ -87,12 +90,31 @@ export async function resolveCloudflareAccessContext(
     throw classifyAccessVerificationError(error);
   }
 
-  const userId = typeof payload.sub === "string" ? payload.sub : null;
+  const userId =
+    typeof payload.sub === "string" && payload.sub.length > 0
+      ? payload.sub
+      : null;
   const userEmail = typeof payload.email === "string" ? payload.email : null;
 
-  if (!userId || !userEmail) {
-    throw new AppError("UNAUTHENTICATED");
+  if (userId && userEmail) {
+    return resolveSharedWorkspaceContext(userId, userEmail);
   }
 
-  return resolveSharedWorkspaceContext(userId, userEmail);
+  // Cloudflare Access service tokens carry their client id in common_name and
+  // do not carry a human email/sub pair. Only an explicit allow-list may use
+  // the existing delegate account and therefore the existing shared project,
+  // GSC connection, and billing context.
+  const commonName =
+    typeof payload.common_name === "string" ? payload.common_name : null;
+  const allowedClientIds = (env.SERVICE_TOKEN_CLIENT_IDS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const delegateEmail = env.SERVICE_TOKEN_DELEGATE_EMAIL?.trim() || null;
+
+  if (commonName && delegateEmail && allowedClientIds.includes(commonName)) {
+    return resolveServiceTokenSharedWorkspaceContext(delegateEmail);
+  }
+
+  throw new AppError("UNAUTHENTICATED");
 }
